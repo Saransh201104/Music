@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SonicMind — AI Music Recommender</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #080b12;
+  --surface: #0e1420;
+  --surface2: #141b2d;
+  --border: rgba(255,255,255,0.07);
+  --accent: #6c63ff;
+  --accent2: #ff6584;
+  --accent3: #43e8d8;
+  --text: #e8eaf0;
+  --muted: #7a839a;
+  --card-bg: rgba(255,255,255,0.03);
+  --glow: rgba(108,99,255,0.25);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── NOISE TEXTURE ─── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0;
+}
+
+/* ─── AMBIENT BLOBS ─── */
+.blob {
+  position: fixed; border-radius: 50%; filter: blur(120px);
+  pointer-events: none; z-index: 0; opacity: 0.35;
+}
+.blob-1 { width: 600px; height: 600px; background: var(--accent); top: -200px; left: -150px; animation: drift 18s ease-in-out infinite alternate; }
+.blob-2 { width: 500px; height: 500px; background: var(--accent2); bottom: -150px; right: -100px; animation: drift 22s ease-in-out infinite alternate-reverse; }
+.blob-3 { width: 350px; height: 350px; background: var(--accent3); top: 40%; left: 60%; animation: drift 14s ease-in-out infinite alternate; }
+
+@keyframes drift {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(40px, 60px) scale(1.12); }
+}
+
+/* ─── LAYOUT ─── */
+.wrapper { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 0 28px; }
+
+/* ─── HEADER ─── */
+header {
+  padding: 32px 0 0;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.logo {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800; font-size: 1.5rem; letter-spacing: -0.5px;
+  background: linear-gradient(135deg, var(--accent), var(--accent3));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.logo span { -webkit-text-fill-color: var(--accent2); }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(108,99,255,0.12); border: 1px solid rgba(108,99,255,0.3);
+  border-radius: 100px; padding: 5px 14px;
+  font-size: 0.75rem; color: var(--accent); font-weight: 500;
+}
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent3); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* ─── HERO ─── */
+.hero { padding: 64px 0 48px; text-align: center; }
+.hero h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(2.4rem, 6vw, 4.5rem);
+  font-weight: 800; line-height: 1.05;
+  letter-spacing: -2px; margin-bottom: 20px;
+}
+.hero h1 .line2 {
+  background: linear-gradient(90deg, var(--accent2), var(--accent), var(--accent3));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.hero p { font-size: 1.05rem; color: var(--muted); max-width: 540px; margin: 0 auto 40px; line-height: 1.7; }
+
+/* ─── TABS ─── */
+.tabs-wrap { display: flex; justify-content: center; margin-bottom: 48px; }
+.tabs {
+  display: inline-flex; gap: 4px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 14px; padding: 5px;
+}
+.tab {
+  padding: 10px 22px; border-radius: 10px; border: none;
+  background: transparent; color: var(--muted);
+  font-family: 'DM Sans', sans-serif; font-size: 0.88rem; font-weight: 500;
+  cursor: pointer; transition: all 0.25s; white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab.active {
+  background: var(--accent); color: #fff;
+  box-shadow: 0 0 20px var(--glow);
+}
+.tab .icon { margin-right: 7px; font-size: 1rem; }
+
+/* ─── PANELS ─── */
+.panel { display: none; }
+.panel.active { display: block; animation: fadeUp 0.35s ease; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:none} }
+
+/* ─── CARDS ─── */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 20px; padding: 32px;
+  backdrop-filter: blur(16px);
+  margin-bottom: 28px;
+}
+.card-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.1rem; font-weight: 700; margin-bottom: 20px;
+  display: flex; align-items: center; gap: 10px;
+}
+.card-title .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* ─── SEARCH ─── */
+.search-box {
+  position: relative; margin-bottom: 16px;
+}
+.search-box input {
+  width: 100%; padding: 16px 50px 16px 20px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 12px; color: var(--text);
+  font-family: 'DM Sans', sans-serif; font-size: 0.95rem;
+  outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.search-box input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(108,99,255,0.15);
+}
+.search-box input::placeholder { color: var(--muted); }
+.search-icon { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+
+.autocomplete {
+  position: absolute; top: 110%; left: 0; right: 0; z-index: 100;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+  max-height: 240px; overflow-y: auto;
+}
+.autocomplete-item {
+  padding: 12px 16px; cursor: pointer;
+  display: flex; align-items: center; gap: 12px;
+  transition: background 0.15s; font-size: 0.88rem;
+}
+.autocomplete-item:hover { background: rgba(108,99,255,0.12); }
+.autocomplete-item .song-name { font-weight: 500; }
+.autocomplete-item .artist { color: var(--muted); font-size: 0.8rem; }
+.autocomplete-item .genre-tag {
+  margin-left: auto; font-size: 0.72rem; padding: 2px 8px;
+  border-radius: 100px; background: rgba(255,255,255,0.07); color: var(--muted);
+}
+.autocomplete-item .note { font-size: 1.1rem; }
+
+/* ─── FORM CONTROLS ─── */
+select, .select {
+  width: 100%; padding: 14px 20px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 12px; color: var(--text);
+  font-family: 'DM Sans', sans-serif; font-size: 0.9rem;
+  outline: none; cursor: pointer; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%237a839a'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 16px center;
+}
+select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,99,255,0.15); }
+
+/* ─── MOOD GRID ─── */
+.mood-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 16px; }
+.mood-btn {
+  padding: 14px 10px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--card-bg); color: var(--muted);
+  font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 500;
+  cursor: pointer; text-align: center; transition: all 0.2s;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.mood-btn .emoji { font-size: 1.6rem; }
+.mood-btn:hover { border-color: var(--accent); color: var(--text); }
+.mood-btn.active { background: rgba(108,99,255,0.18); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 16px var(--glow); }
+
+/* ─── BUTTONS ─── */
+.btn {
+  padding: 14px 28px; border-radius: 12px; border: none;
+  font-family: 'DM Sans', sans-serif; font-weight: 500; font-size: 0.92rem;
+  cursor: pointer; transition: all 0.25s; display: inline-flex; align-items: center; gap: 8px;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), #8b7cf6);
+  color: white; box-shadow: 0 4px 20px var(--glow);
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 30px var(--glow); }
+.btn-primary:active { transform: translateY(0); }
+.btn-full { width: 100%; justify-content: center; }
+
+/* ─── RESULTS GRID ─── */
+.results-label {
+  font-family: 'Syne', sans-serif;
+  font-size: 1rem; font-weight: 700;
+  color: var(--muted); margin-bottom: 16px;
+  display: flex; align-items: center; gap: 8px;
+}
+.results-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+.results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); gap: 14px; }
+
+.song-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 16px; padding: 20px;
+  transition: all 0.25s; cursor: pointer;
+  position: relative; overflow: hidden;
+}
+.song-card::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(108,99,255,0.06), transparent);
+  opacity: 0; transition: opacity 0.25s;
+}
+.song-card:hover { border-color: rgba(108,99,255,0.4); transform: translateY(-3px); box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
+.song-card:hover::before { opacity: 1; }
+
+.song-card-header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
+.song-art {
+  width: 52px; height: 52px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem;
+}
+.song-info { flex: 1; min-width: 0; }
+.song-title { font-weight: 600; font-size: 0.92rem; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-artist { color: var(--muted); font-size: 0.8rem; }
+.song-genre {
+  font-size: 0.7rem; padding: 3px 8px; border-radius: 100px;
+  background: rgba(255,255,255,0.06); color: var(--muted); margin-top: 4px; display: inline-block;
+}
+
+.song-features { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.feat { font-size: 0.75rem; }
+.feat-label { color: var(--muted); margin-bottom: 4px; }
+.feat-bar { height: 3px; border-radius: 100px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.feat-fill { height: 100%; border-radius: 100px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+.feat-fill.dance { background: linear-gradient(90deg, var(--accent), #8b7cf6); }
+.feat-fill.energy { background: linear-gradient(90deg, var(--accent2), #ff9a6c); }
+.feat-fill.valence { background: linear-gradient(90deg, var(--accent3), #5ef0c8); }
+.feat-fill.acoustic { background: linear-gradient(90deg, #f9a825, #ffd54f); }
+
+.score-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.72rem; font-weight: 600;
+  background: rgba(108,99,255,0.15); color: var(--accent);
+  border-radius: 100px; padding: 2px 8px; margin-top: 10px;
+}
+
+/* ─── EDA ─── */
+.eda-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+.stat-block {
+  background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px;
+}
+.stat-block h3 { font-family: 'Syne', sans-serif; font-size: 0.88rem; font-weight: 700; color: var(--muted); margin-bottom: 16px; text-transform: uppercase; letter-spacing: 1px; }
+
+.genre-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.genre-name { font-size: 0.78rem; width: 80px; flex-shrink: 0; text-transform: capitalize; color: var(--muted); }
+.genre-bar-wrap { flex: 1; height: 8px; background: rgba(255,255,255,0.06); border-radius: 100px; overflow: hidden; }
+.genre-bar-fill { height: 100%; border-radius: 100px; transition: width 1s ease; }
+.genre-count { font-size: 0.72rem; color: var(--muted); width: 28px; text-align: right; }
+
+.corr-grid { display: grid; gap: 6px; }
+.corr-pair { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; }
+.corr-pair .pair-name { color: var(--muted); }
+.corr-val { font-weight: 600; }
+.corr-pos { color: var(--accent3); }
+.corr-neg { color: var(--accent2); }
+
+.metric-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.metric-row:last-child { border-bottom: none; }
+.metric-name { font-size: 0.83rem; color: var(--muted); }
+.metric-val { font-family: 'Syne', sans-serif; font-size: 1.1rem; font-weight: 700; }
+
+/* ─── SPINNER ─── */
+.spinner {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 60px; color: var(--muted); font-size: 0.88rem;
+}
+.spin { width: 24px; height: 24px; border: 2px solid rgba(108,99,255,0.2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── EMPTY / ERROR ─── */
+.empty-state { text-align: center; padding: 48px; color: var(--muted); }
+.empty-state .big-icon { font-size: 3rem; margin-bottom: 12px; }
+.empty-state p { font-size: 0.88rem; }
+
+.error-msg { background: rgba(255,101,132,0.1); border: 1px solid rgba(255,101,132,0.25); border-radius: 10px; padding: 14px 18px; font-size: 0.85rem; color: var(--accent2); }
+
+/* ─── TOOLTIP ─── */
+.info-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.75rem; color: var(--muted);
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+  border-radius: 100px; padding: 4px 12px; margin-top: 8px;
+}
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 720px) {
+  .mood-grid { grid-template-columns: repeat(4, 1fr); }
+  .eda-grid { grid-template-columns: 1fr; }
+  .results-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  .results-grid { grid-template-columns: 1fr; }
+  .mood-grid { grid-template-columns: repeat(4, 1fr); }
+  .tabs { flex-wrap: wrap; }
+}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 100px; }
+</style>
+</head>
+<body>
+
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">Sonic<span>Mind</span></div>
+    <div class="badge">AI Powered · Spotify Dataset</div>
+  </header>
+
+  <!-- HERO -->
+  <div class="hero">
+    <h1>
+      Music that understands<br>
+      <span class="line2">your mood & taste</span>
+    </h1>
+    <p>An intelligent recommendation system using Content-Based Filtering, Collaborative Filtering &amp; Hybrid ML models — powered by Spotify audio features.</p>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs-wrap">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('content')"><span class="icon">🎵</span>Content-Based</button>
+      <button class="tab" onclick="switchTab('collab')"><span class="icon">👥</span>Collaborative</button>
+      <button class="tab" onclick="switchTab('hybrid')"><span class="icon">⚡</span>Hybrid</button>
+      <button class="tab" onclick="switchTab('mood')"><span class="icon">🎭</span>Mood</button>
+      <button class="tab" onclick="switchTab('eda')"><span class="icon">📊</span>EDA / Analysis</button>
+    </div>
+  </div>
+
+  <!-- ── CONTENT-BASED PANEL ── -->
+  <div id="panel-content" class="panel active">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Content-Based Filtering — Cosine Similarity</div>
+      <div class="search-box" style="position:relative">
+        <input type="text" id="cb-input" placeholder="Search a song (e.g. Blinding Lights, God's Plan...)" autocomplete="off"
+               oninput="liveSearch(this.value,'cb-auto')" onfocus="liveSearch(this.value,'cb-auto')">
+        <span class="search-icon">🔍</span>
+        <div class="autocomplete" id="cb-auto" style="display:none"></div>
+      </div>
+      <div class="info-chip">💡 Uses cosine similarity on audio feature vectors (danceability, energy, valence, tempo…)</div><br>
+      <button class="btn btn-primary btn-full" onclick="recommend('content')">🎯 Find Similar Songs</button>
+    </div>
+    <div id="results-content"></div>
+  </div>
+
+  <!-- ── COLLABORATIVE PANEL ── -->
+  <div id="panel-collab" class="panel">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Collaborative Filtering — SVD Matrix Factorization</div>
+      <label style="font-size:0.85rem;color:var(--muted);display:block;margin-bottom:8px">Simulated User ID (0–199)</label>
+      <input type="number" id="user-id" value="42" min="0" max="199"
+             style="width:100%;padding:14px 20px;background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:12px;color:var(--text);font-family:inherit;font-size:0.92rem;outline:none;margin-bottom:16px">
+      <div class="info-chip">🧮 SVD decomposes the user-item rating matrix into latent factors to predict preferences</div><br>
+      <button class="btn btn-primary btn-full" onclick="recommend('collaborative')">👤 Get Personalized Picks</button>
+    </div>
+    <div id="results-collab"></div>
+  </div>
+
+  <!-- ── HYBRID PANEL ── -->
+  <div id="panel-hybrid" class="panel">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Hybrid Model — Content + Collaborative</div>
+      <div class="search-box" style="position:relative">
+        <input type="text" id="hy-input" placeholder="Enter a song name..." autocomplete="off"
+               oninput="liveSearch(this.value,'hy-auto')" onfocus="liveSearch(this.value,'hy-auto')">
+        <span class="search-icon">🔍</span>
+        <div class="autocomplete" id="hy-auto" style="display:none"></div>
+      </div>
+      <div class="info-chip">⚡ Combines cosine similarity (60%) + collaborative SVD predictions (40%) for best results</div><br>
+      <button class="btn btn-primary btn-full" onclick="recommend('hybrid')">🚀 Get Hybrid Recommendations</button>
+    </div>
+    <div id="results-hybrid"></div>
+  </div>
+
+  <!-- ── MOOD PANEL ── -->
+  <div id="panel-mood" class="panel">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Mood-Based Recommendation</div>
+      <p style="font-size:0.85rem;color:var(--muted);margin-bottom:20px">Select your current mood:</p>
+      <div class="mood-grid">
+        <button class="mood-btn active" onclick="setMood(this,'happy')" data-mood="happy">
+          <span class="emoji">😄</span>Happy
+        </button>
+        <button class="mood-btn" onclick="setMood(this,'sad')" data-mood="sad">
+          <span class="emoji">😢</span>Sad
+        </button>
+        <button class="mood-btn" onclick="setMood(this,'energetic')" data-mood="energetic">
+          <span class="emoji">⚡</span>Energetic
+        </button>
+        <button class="mood-btn" onclick="setMood(this,'calm')" data-mood="calm">
+          <span class="emoji">😌</span>Calm
+        </button>
+        <button class="mood-btn" onclick="setMood(this,'romantic')" data-mood="romantic">
+          <span class="emoji">💕</span>Romantic
+        </button>
+        <button class="mood-btn" onclick="setMood(this,'angry')" data-mood="angry">
+          <span class="emoji">😤</span>Angry
+        </button>
+        <button class="mood-btn" onclick="setMood(this,'focus')" data-mood="focus">
+          <span class="emoji">🎯</span>Focus
+        </button>
+        <button class="mood-btn" onclick="setMood(this,'party')" data-mood="party">
+          <span class="emoji">🎉</span>Party
+        </button>
+      </div>
+      <label style="font-size:0.83rem;color:var(--muted);display:block;margin-bottom:8px;margin-top:16px">Filter by Genre (optional)</label>
+      <select id="mood-genre">
+        <option value="">All Genres</option>
+        {% for g in genres %}
+        <option value="{{ g }}">{{ g|title }}</option>
+        {% endfor %}
+      </select>
+      <br><br>
+      <button class="btn btn-primary btn-full" onclick="recommend('mood')">🎭 Find Mood Songs</button>
+    </div>
+    <div id="results-mood"></div>
+  </div>
+
+  <!-- ── EDA PANEL ── -->
+  <div id="panel-eda" class="panel">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Exploratory Data Analysis</div>
+      <div id="eda-content"><div class="spinner"><div class="spin"></div> Loading analysis…</div></div>
+    </div>
+  </div>
+
+  <div style="height:80px"></div>
+</div>
+
+<script>
+// ─── STATE ───
+let allSongs = {{ songs|tojson }};
+let selectedMood = 'happy';
+let hideTimer = {};
+
+// ─── TAB SWITCHING ───
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    t.classList.toggle('active', ['content','collab','hybrid','mood','eda'][i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  if (name === 'eda') loadEDA();
+}
+
+// ─── LIVE SEARCH / AUTOCOMPLETE ───
+function liveSearch(q, dropId) {
+  const drop = document.getElementById(dropId);
+  if (!q.trim()) { drop.style.display = 'none'; return; }
+  const filtered = allSongs.filter(s =>
+    s.track_name.toLowerCase().includes(q.toLowerCase()) ||
+    s.artists.toLowerCase().includes(q.toLowerCase())
+  ).slice(0, 8);
+
+  if (!filtered.length) { drop.style.display = 'none'; return; }
+  drop.innerHTML = filtered.map(s => `
+    <div class="autocomplete-item" onmousedown="selectSong('${s.track_name.replace(/'/g,"\\'")}', '${dropId}')">
+      <span class="note">🎵</span>
+      <div>
+        <div class="song-name">${s.track_name}</div>
+        <div class="artist">${s.artists}</div>
+      </div>
+      <span class="genre-tag">${s.track_genre}</span>
+    </div>
+  `).join('');
+  drop.style.display = 'block';
+}
+
+function selectSong(name, dropId) {
+  const inputId = dropId === 'cb-auto' ? 'cb-input' : 'hy-input';
+  document.getElementById(inputId).value = name;
+  document.getElementById(dropId).style.display = 'none';
+}
+
+document.addEventListener('click', e => {
+  document.querySelectorAll('.autocomplete').forEach(d => {
+    if (!d.parentElement.contains(e.target)) d.style.display = 'none';
+  });
+});
+
+// ─── MOOD ───
+function setMood(btn, mood) {
+  document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedMood = mood;
+}
+
+// ─── RECOMMEND ───
+async function recommend(mode) {
+  const containerId = 'results-' + (mode === 'collaborative' ? 'collab' : mode);
+  const container = document.getElementById(containerId);
+  container.innerHTML = `<div class="spinner"><div class="spin"></div> Generating recommendations…</div>`;
+
+  const payload = { mode, n: 8 };
+  if (mode === 'content') payload.song = document.getElementById('cb-input').value.trim();
+  if (mode === 'hybrid')  payload.song = document.getElementById('hy-input').value.trim();
+  if (mode === 'collaborative') payload.user_id = parseInt(document.getElementById('user-id').value);
+  if (mode === 'mood') {
+    payload.mood = selectedMood;
+    const g = document.getElementById('mood-genre').value;
+    if (g) payload.genre = g;
+  }
+
+  try {
+    const resp = await fetch('/api/recommend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      container.innerHTML = `<div class="error-msg">⚠️ ${data.error}</div>`;
+      return;
+    }
+    renderResults(container, data);
+  } catch(e) {
+    container.innerHTML = `<div class="error-msg">⚠️ Connection error. Make sure Flask is running.</div>`;
+  }
+}
+
+// ─── GENRE COLORS ───
+const GENRE_COLORS = {
+  pop:'#6c63ff', 'hip-hop':'#ff6584', 'r&b':'#f9a825',
+  electronic:'#43e8d8', rock:'#e040fb', latin:'#ff7043',
+  classical:'#90caf9', jazz:'#a5d6a7', indie:'#ffcc02', country:'#8d6e63'
+};
+const GENRE_EMOJI = {
+  pop:'🎤', 'hip-hop':'🎧', 'r&b':'🎶', electronic:'🎛️',
+  rock:'🎸', latin:'💃', classical:'🎻', jazz:'🎺', indie:'🎙️', country:'🤠'
+};
+
+function renderResults(container, data) {
+  const { label, results } = data;
+  const scoreKey = results[0]?.similarity_score !== undefined ? 'similarity_score'
+                 : results[0]?.predicted_rating !== undefined ? 'predicted_rating'
+                 : 'hybrid_score';
+
+  container.innerHTML = `
+    <div class="results-label">${label}</div>
+    <div class="results-grid">
+      ${results.map((s, i) => {
+        const color = GENRE_COLORS[s.track_genre] || '#6c63ff';
+        const emoji = GENRE_EMOJI[s.track_genre] || '🎵';
+        const scoreVal = s[scoreKey];
+        const scoreLabel = scoreKey === 'predicted_rating'
+          ? `⭐ ${parseFloat(scoreVal).toFixed(2)} predicted`
+          : `${parseFloat(scoreVal).toFixed(1)}% match`;
+        return `
+        <div class="song-card" style="animation-delay:${i*0.06}s">
+          <div class="song-card-header">
+            <div class="song-art" style="background:${color}22">${emoji}</div>
+            <div class="song-info">
+              <div class="song-title" title="${s.track_name}">${s.track_name}</div>
+              <div class="song-artist">${s.artists}</div>
+              <div class="song-genre">${s.track_genre}</div>
+            </div>
+          </div>
+          <div class="song-features">
+            <div class="feat">
+              <div class="feat-label">Dance</div>
+              <div class="feat-bar"><div class="feat-fill dance" style="width:${s.danceability*100}%"></div></div>
+            </div>
+            <div class="feat">
+              <div class="feat-label">Energy</div>
+              <div class="feat-bar"><div class="feat-fill energy" style="width:${s.energy*100}%"></div></div>
+            </div>
+            <div class="feat">
+              <div class="feat-label">Valence</div>
+              <div class="feat-bar"><div class="feat-fill valence" style="width:${s.valence*100}%"></div></div>
+            </div>
+            <div class="feat">
+              <div class="feat-label">Acoustic</div>
+              <div class="feat-bar"><div class="feat-fill acoustic" style="width:${s.acousticness*100}%"></div></div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px">
+            <span class="score-badge">🎯 ${scoreLabel}</span>
+            <span style="font-size:0.75rem;color:var(--muted)">♪ ${Math.round(s.tempo)} BPM</span>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+// ─── EDA ───
+async function loadEDA() {
+  const c = document.getElementById('eda-content');
+  if (c.dataset.loaded) return;
+  c.dataset.loaded = '1';
+
+  const resp = await fetch('/api/eda');
+  const d = await resp.json();
+
+  const genres = Object.entries(d.genre_counts).sort((a,b) => b[1]-a[1]);
+  const maxCount = Math.max(...genres.map(g=>g[1]));
+  const genrePalette = ['#6c63ff','#ff6584','#43e8d8','#f9a825','#e040fb','#ff7043','#90caf9','#a5d6a7','#ffcc02','#8d6e63'];
+
+  const interestingCorr = [
+    ['Energy ↔ Loudness', d.feature_correlations.energy?.loudness],
+    ['Dance ↔ Valence', d.feature_correlations.danceability?.valence],
+    ['Energy ↔ Acousticness', d.feature_correlations.energy?.acousticness],
+    ['Tempo ↔ Energy', d.feature_correlations.tempo?.energy],
+    ['Valence ↔ Energy', d.feature_correlations.valence?.energy],
+  ].filter(r => r[1] !== undefined);
+
+  c.innerHTML = `
+    <div class="eda-grid">
+      <div class="stat-block">
+        <h3>📂 Dataset Overview</h3>
+        <div class="metric-row"><span class="metric-name">Total Tracks</span><span class="metric-val">${d.total_tracks}</span></div>
+        <div class="metric-row"><span class="metric-name">Genres</span><span class="metric-val">${d.total_genres}</span></div>
+        <div class="metric-row"><span class="metric-name">Audio Features</span><span class="metric-val">9</span></div>
+        <div class="metric-row"><span class="metric-name">SVD RMSE</span><span class="metric-val" style="color:var(--accent3)">${d.collab_rmse}</span></div>
+        <div class="metric-row"><span class="metric-name">SVD Components</span><span class="metric-val">20</span></div>
+        <div class="metric-row"><span class="metric-name">Simulated Users</span><span class="metric-val">200</span></div>
+      </div>
+
+      <div class="stat-block">
+        <h3>🎵 Songs per Genre</h3>
+        ${genres.map(([g, n], i) => `
+          <div class="genre-bar-row">
+            <span class="genre-name">${g}</span>
+            <div class="genre-bar-wrap">
+              <div class="genre-bar-fill" style="width:${(n/maxCount*100).toFixed(0)}%;background:${genrePalette[i%genrePalette.length]}"></div>
+            </div>
+            <span class="genre-count">${n}</span>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="stat-block">
+        <h3>🔗 Feature Correlations</h3>
+        <div class="corr-grid">
+          ${interestingCorr.map(([label, val]) => {
+            const cls = val > 0 ? 'corr-pos' : 'corr-neg';
+            return `<div class="corr-pair">
+              <span class="pair-name">${label}</span>
+              <span class="corr-val ${cls}">${(val>0?'+':'')}${val.toFixed(3)}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:0.78rem;color:var(--muted)">
+          Key insight: High energy songs tend to be louder &amp; less acoustic. Happy (high valence) songs tend to be more danceable.
+        </div>
+      </div>
+
+      <div class="stat-block">
+        <h3>📈 Avg Features by Genre</h3>
+        ${d.genre_stats.slice(0,6).map((gs, i) => `
+          <div style="margin-bottom:12px">
+            <div style="font-size:0.78rem;font-weight:600;margin-bottom:6px;color:${genrePalette[i%genrePalette.length]};text-transform:capitalize">${gs.track_genre}</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">
+              ${['danceability','energy','valence'].map(f => `
+                <div style="font-size:0.7rem">
+                  <div style="color:var(--muted);margin-bottom:2px">${f.slice(0,5)}</div>
+                  <div style="font-weight:600">${(gs[f]*100).toFixed(0)}%</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ─── INIT ───
+// Warm up with a default content recommendation
+window.addEventListener('load', () => {
+  document.getElementById('cb-input').value = 'Blinding Lights';
+  recommend('content');
+});
+</script>
+</body>
+</html>

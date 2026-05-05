@@ -1,0 +1,75 @@
+# ===============================
+# Python cache & compiled files
+# ===============================
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ===============================
+# Virtual environments
+# ===============================
+venv/
+env/
+.venv/
+ENV/
+
+# ===============================
+# Jupyter Notebook checkpoints
+# ===============================
+.ipynb_checkpoints/
+
+# ===============================
+# Dataset files (IMPORTANT)
+# Do not upload large datasets
+# ===============================
+data/
+datasets/
+*.csv
+*.tsv
+*.xlsx
+*.json
+
+# ===============================
+# Trained ML models
+# (can be very large)
+# ===============================
+models/
+*.h5
+*.pkl
+*.joblib
+*.sav
+*.pt
+
+# ===============================
+# Logs & temp files
+# ===============================
+logs/
+*.log
+tmp/
+temp/
+
+# ===============================
+# Build / distribution files
+# ===============================
+build/
+dist/
+*.egg-info/
+
+# ===============================
+# IDE / Editor settings
+# ===============================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ===============================
+# OS junk files
+# ===============================
+.DS_Store
+Thumbs.db
+
+# ===============================
+# Environment variables / secrets
+# ===============================
+.env
